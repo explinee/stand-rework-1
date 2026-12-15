@@ -1,0 +1,14 @@
+; STM32F103ZG: flash 1 MB at 0x08000000, SRAM 96 KB at 0x20000000.
+; RESET must stay first: it is the vector table the core reads after reset.
+; The last 2 KB page (0x080FF800) stores the CANopen node number and bitrate.
+LR_IROM1 0x08000000 0x000FF800  {
+  ER_IROM1 0x08000000 0x000FF800  {
+   *.o (RESET, +First)
+   *(InRoot$$Sections)
+   .ANY (+RO)
+   .ANY (+XO)
+  }
+  RW_IRAM1 0x20000000 0x00018000  {
+   .ANY (+RW +ZI)
+  }
+}
