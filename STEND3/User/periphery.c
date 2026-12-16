@@ -490,46 +490,73 @@ static uint32_t linkCrc(const uint8_t* data, uint32_t len)
     return ~crc;
 }
 
-static int linkWait(void)
+/* STM32F103ZG keeps the last page in flash bank 2. Bank 1 registers do not program it. */
+#define LINK_BANK2 0x08080000u
+
+typedef struct {
+    volatile uint32_t* keyr;
+    volatile uint32_t* sr;
+    volatile uint32_t* cr;
+    volatile uint32_t* ar;
+} LinkFpec;
+
+static void linkFpec(LinkFpec* fpec)
 {
-    while ((FLASH->SR & 0x01u) != 0u) {
+    if (LINK_PAGE >= LINK_BANK2) {
+        fpec->keyr = (volatile uint32_t*)0x40022044u;
+        fpec->sr = (volatile uint32_t*)0x4002204Cu;
+        fpec->cr = (volatile uint32_t*)0x40022050u;
+        fpec->ar = (volatile uint32_t*)0x40022054u;
+    } else {
+        fpec->keyr = &FLASH->KEYR;
+        fpec->sr = &FLASH->SR;
+        fpec->cr = &FLASH->CR;
+        fpec->ar = &FLASH->AR;
     }
-    if ((FLASH->SR & 0x14u) != 0u) {
-        FLASH->SR = 0x14u;
+}
+
+static int linkWait(const LinkFpec* fpec)
+{
+    while ((*fpec->sr & 0x01u) != 0u) {
+    }
+    if ((*fpec->sr & 0x14u) != 0u) {
+        *fpec->sr = 0x14u;
         return 0;
     }
     return 1;
 }
 
-static void linkUnlock(void)
+static void linkUnlock(const LinkFpec* fpec)
 {
-    if ((FLASH->CR & 0x80u) != 0u) {
-        FLASH->KEYR = 0x45670123u;
-        FLASH->KEYR = 0xCDEF89ABu;
+    if ((*fpec->cr & 0x80u) != 0u) {
+        *fpec->keyr = 0x45670123u;
+        *fpec->keyr = 0xCDEF89ABu;
     }
 }
 
-static void linkLock(void)
+static void linkLock(const LinkFpec* fpec)
 {
-    FLASH->CR |= 0x80u;
+    *fpec->cr |= 0x80u;
 }
 
 static int linkErasePage(void)
 {
+    LinkFpec fpec;
     int ok;
 
-    ok = linkWait();
+    linkFpec(&fpec);
+    ok = linkWait(&fpec);
     if (!ok) {
         return 0;
     }
-    linkUnlock();
-    FLASH->SR = 0x34u;
-    FLASH->CR |= 0x02u;
-    FLASH->AR = LINK_PAGE;
-    FLASH->CR |= 0x40u;
-    ok = linkWait();
-    FLASH->CR &= ~0x02u;
-    linkLock();
+    linkUnlock(&fpec);
+    *fpec.sr = 0x34u;
+    *fpec.cr |= 0x02u;
+    *fpec.ar = LINK_PAGE;
+    *fpec.cr |= 0x40u;
+    ok = linkWait(&fpec);
+    *fpec.cr &= ~0x02u;
+    linkLock(&fpec);
     return ok;
 }
 
@@ -542,6 +569,7 @@ static int linkProgram(const uint8_t* data, uint32_t len)
     uint16_t half;
     int ok;
     LinkHdr hdr;
+    LinkFpec fpec;
 
     if (len > 96u) {
         return 0;
@@ -558,29 +586,30 @@ static int linkProgram(const uint8_t* data, uint32_t len)
         total++;
     }
 
-    ok = linkWait();
+    linkFpec(&fpec);
+    ok = linkWait(&fpec);
     if (!ok) {
         return 0;
     }
-    linkUnlock();
-    FLASH->SR = 0x34u;
-    FLASH->CR |= 0x02u;
-    FLASH->AR = LINK_PAGE;
-    FLASH->CR |= 0x40u;
-    ok = linkWait();
-    FLASH->CR &= ~0x02u;
+    linkUnlock(&fpec);
+    *fpec.sr = 0x34u;
+    *fpec.cr |= 0x02u;
+    *fpec.ar = LINK_PAGE;
+    *fpec.cr |= 0x40u;
+    ok = linkWait(&fpec);
+    *fpec.cr &= ~0x02u;
 
     addr = LINK_PAGE;
     for (i = 0; ok && (i < total); i += 2u) {
         half = (uint16_t)page[i] | ((uint16_t)page[i + 1] << 8);
-        FLASH->SR = 0x34u;
-        FLASH->CR |= 0x01u;
+        *fpec.sr = 0x34u;
+        *fpec.cr |= 0x01u;
         *(volatile uint16_t*)addr = half;
-        ok = linkWait();
-        FLASH->CR &= ~0x01u;
+        ok = linkWait(&fpec);
+        *fpec.cr &= ~0x01u;
         addr += 2u;
     }
-    linkLock();
+    linkLock(&fpec);
     if (!ok) {
         return 0;
     }
