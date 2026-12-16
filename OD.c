@@ -33,7 +33,7 @@ OD_ATTR_PERSIST_COMM OD_PERSIST_COMM_t OD_PERSIST_COMM = {
         .revisionNumber = 0x00000001,
         .serialNumber = 0x00000001
     },
-    .x2000_nodeId = 0x01,
+    .x2000_nodeId = 0x7F,
     .x2001_canBitrate = 125
 };
 

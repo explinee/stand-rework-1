@@ -627,7 +627,7 @@ static void linkCaptureDefaults(void)
 static void linkSanitize(void)
 {
     if ((OD_PERSIST_COMM.x2000_nodeId < 1u) || (OD_PERSIST_COMM.x2000_nodeId > 127u)) {
-        OD_PERSIST_COMM.x2000_nodeId = 1u;
+        OD_PERSIST_COMM.x2000_nodeId = 127u;
     }
     if (linkCodeFromKbit(OD_PERSIST_COMM.x2001_canBitrate) == 0u) {
         OD_PERSIST_COMM.x2001_canBitrate = 125u;
